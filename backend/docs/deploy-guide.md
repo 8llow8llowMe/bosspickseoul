@@ -185,6 +185,22 @@ vault kv get -field=KAFKA_BOOTSTRAP_SERVERS kv/bosspickseoul/backend/dev/env
 - **복제 계수를 브로커 수보다 크게 넣으면 조용히 실패합니다.** 토픽 생성이 실패하고, 발행 실패는 WARN 로그만 남기도록 설계되어 있어 앱은 정상인데 순위만 안 쌓입니다.
 - 발행되는 이벤트는 `acks=1` 이라 유실을 허용합니다. 브로커의 `min.insync.replicas` 는 `acks=all` 일 때만 강제되므로 이 토픽에는 적용되지 않습니다. 인기 순위는 부가 데이터라는 설계 전제입니다.
 
+### 공유 Kafka 인증 접속(SASL_SSL) key
+
+공유 Kafka 가 외부 리스너를 SASL_SSL + SCRAM-SHA-512 로 옮기면(infra#75) commercial-service 도 인증 접속해야 합니다. 아래 key 는 compose 가 기본값을 두므로 **Vault 에 없어도 기동합니다.** 없으면 지금처럼 PLAINTEXT 로 접속하고 Kafka 설정은 전혀 바뀌지 않습니다. key 이름은 commerce-foundry 와 같아 공유 Kafka 쪽 계정 · CA 를 그대로 씁니다.
+
+| key | 값 | 설명 |
+| --- | --- | --- |
+| `KAFKA_SECURITY_PROTOCOL` | `PLAINTEXT`(기본) / `SASL_SSL` | `SASL_SSL` 이면 Admin · Producer · Consumer 모두 인증 접속한다. 그 외 값은 기동 실패 |
+| `KAFKA_SASL_MECHANISM` | `SCRAM-SHA-512` | 다른 값은 기동 실패 |
+| `KAFKA_SASL_USERNAME` | 공유 Kafka 가 발급한 SCRAM 계정 | 민감 정보로 보고 Vault 에만 둔다 |
+| `KAFKA_SASL_PASSWORD` | 위 계정의 비밀번호 | 로그 · 오류 메시지에 남기지 않는다 |
+| `KAFKA_SSL_CA_BASE64` | 브로커 인증서를 서명한 CA PEM 묶음의 한 줄 Base64 (`base64 -w0 ca.pem`) | PEM truststore 로만 신뢰하고 호스트명 검증은 유지한다. `KAFKA_BOOTSTRAP_SERVERS` 의 호스트가 브로커 인증서 SAN 에 있어야 한다 |
+
+- `SASL_SSL` 인데 나머지 4개 중 하나라도 비었거나 잘못되면 기동 시 어느 key 가 문제인지 알려 주며 멈춥니다(값은 출력하지 않습니다).
+- 전환 순서: 브로커가 SASL_SSL 리스너를 열고 계정 · CA 를 받은 뒤, dev → prod 순으로 Vault 에 5개를 `vault kv patch` 로 넣고 재배포합니다. `KAFKA_BOOTSTRAP_SERVERS` 도 SASL_SSL 리스너 주소로 바뀌면 함께 고칩니다. 계정 · CA 만 먼저 넣고 `KAFKA_SECURITY_PROTOCOL=PLAINTEXT` 로 두는 것은 허용됩니다(PLAINTEXT 그대로).
+- `RANKING_ENABLED=false` 인 환경은 Kafka 에 접속하지 않으므로 넣지 않아도 됩니다. 다만 `SASL_SSL` 을 넣었다면 나머지 값도 갖춰야 기동합니다.
+
 ## Jenkins Credential
 
 파이프라인은 Vault HTTP API와 AppRole 로그인을 사용해 Vault secret을 읽습니다.
