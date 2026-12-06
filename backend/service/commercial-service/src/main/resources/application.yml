@@ -13,6 +13,8 @@ spring:
           # 이 서비스는 읽기 전용 엔티티로 미러링만 하므로 ddl-auto(update) 가 그 테이블을 만들거나 바꾸지 않게 제외한다.
           schema_filter_provider: com.followfollowme.bosspickseoul.global.config.BatchOwnedTableSchemaFilterProvider
   kafka:
+    # 인증 접속(SASL_SSL)은 여기 쓰지 않고 KAFKA_SECURITY_PROTOCOL 등 환경변수로 켠다. 비우면 PLAINTEXT 그대로다.
+    # 적용 규칙은 global.config.KafkaClientSecurity, key 목록은 docs/deploy-guide.md 참고.
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
       # 인기 순위 이벤트는 유실 허용 부가 데이터 — 브로커 장애 시 요청 스레드를 잡아두지 않도록
